@@ -1,7 +1,9 @@
 """Agentic FacilityOps AI Platform - Liquid Glass Dashboard (Milestones 1 & 2).
 Run: python -m streamlit run app.py"""
 import html
+import json
 import os
+import sqlite3
 from pathlib import Path
 import altair as alt
 import pandas as pd
@@ -615,20 +617,55 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
+_CHAT_DB = Path(__file__).parent / "data" / "facility.db"
+
+
+def _ensure_chat_table():
+    _CHAT_DB.parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(_CHAT_DB)
+    con.execute(
+        "CREATE TABLE IF NOT EXISTS agent_chats ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, agent_key TEXT, role TEXT, content TEXT, steps_json TEXT)"
+    )
+    con.commit()
+    con.close()
+
+
+def _load_chat(agent_key):
+    _ensure_chat_table()
+    con = sqlite3.connect(_CHAT_DB)
+    rows = con.execute(
+        "SELECT role, content, steps_json FROM agent_chats WHERE agent_key = ? ORDER BY id",
+        (agent_key,),
+    ).fetchall()
+    con.close()
+    return [{"role": r, "content": c, "steps": json.loads(s or "[]")} for r, c, s in rows]
+
+
+def _save_chat_msg(agent_key, role, content, steps=None):
+    _ensure_chat_table()
+    con = sqlite3.connect(_CHAT_DB)
+    con.execute(
+        "INSERT INTO agent_chats (agent_key, role, content, steps_json) VALUES (?, ?, ?, ?)",
+        (agent_key, role, content, json.dumps(steps or [])),
+    )
+    con.commit()
+    con.close()
+
+
+def _clear_chat(agent_key):
+    _ensure_chat_table()
+    con = sqlite3.connect(_CHAT_DB)
+    con.execute("DELETE FROM agent_chats WHERE agent_key = ?", (agent_key,))
+    con.commit()
+    con.close()
+
+
 if "active_view" not in st.session_state:
     st.session_state.active_view = "dashboard"
-if "energy_chat" not in st.session_state:
-    st.session_state.energy_chat = []
-if "maint_chat" not in st.session_state:
-    st.session_state.maint_chat = []
-if "occ_chat" not in st.session_state:
-    st.session_state.occ_chat = []
-if "sec_chat" not in st.session_state:
-    st.session_state.sec_chat = []
-if "cost_chat" not in st.session_state:
-    st.session_state.cost_chat = []
-if "orch_chat" not in st.session_state:
-    st.session_state.orch_chat = []
+for _ck in ("energy_chat", "maint_chat", "occ_chat", "sec_chat", "cost_chat", "orch_chat"):
+    if _ck not in st.session_state:
+        st.session_state[_ck] = _load_chat(_ck)
 
 with st.sidebar:
     with st.container(border=True):
@@ -741,6 +778,7 @@ if st.session_state.active_view in AGENT_META:
         with c_col:
             if st.button("Clear Chat", use_container_width=True, key="clear_agent_chat"):
                 st.session_state[chat_key] = []
+                _clear_chat(chat_key)
                 st.rerun()
 
     for msg in st.session_state[chat_key]:
@@ -754,6 +792,7 @@ if st.session_state.active_view in AGENT_META:
     prompt = st.chat_input(chat_placeholder)
     if prompt:
         st.session_state[chat_key].append({"role": "user", "content": prompt})
+        _save_chat_msg(chat_key, "user", prompt)
         with st.chat_message("user"):
             st.markdown(prompt)
 
@@ -802,6 +841,7 @@ if st.session_state.active_view in AGENT_META:
                         st.code(s_)
 
         st.session_state[chat_key].append({"role": "assistant", "content": answer, "steps": steps})
+        _save_chat_msg(chat_key, "assistant", answer, steps)
 
     st.stop()
 
