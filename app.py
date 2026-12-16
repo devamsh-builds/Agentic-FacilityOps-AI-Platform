@@ -623,6 +623,12 @@ _CHAT_DB = Path(__file__).parent / "data" / "facility.db"
 def _ensure_chat_table():
     _CHAT_DB.parent.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(_CHAT_DB)
+    tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+    con.close()
+    if not {"facilities", "energy_usage", "energy_labels"}.issubset(tables):
+        from generate_data import generate_and_save
+        generate_and_save(_CHAT_DB)
+    con = sqlite3.connect(_CHAT_DB)
     con.execute(
         "CREATE TABLE IF NOT EXISTS agent_chats ("
         "id INTEGER PRIMARY KEY AUTOINCREMENT, agent_key TEXT, role TEXT, content TEXT, steps_json TEXT)"
