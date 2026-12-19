@@ -853,11 +853,12 @@ if st.session_state.active_view in AGENT_META:
 
 
 # ---------------- TABS ----------------
-tab_energy, tab_maint, tab_occ_sec, tab_exec = st.tabs([
+tab_energy, tab_maint, tab_occ_sec, tab_exec, tab_report = st.tabs([
     "⚡ Energy Intelligence",
     "🛠️ Predictive Maintenance",
     "🛡️ Occupancy & Security",
-    "💰 Cost & Executive",
+    "📊 Executive Overview",
+    "📄 Intelligence Report",
 ])
 
 # ==================== TAB 1: ENERGY INTELLIGENCE ====================
@@ -1270,11 +1271,36 @@ with tab_exec:
                     "finding": f"Estimated annual savings: ₹{r['annual_savings_inr']:,.0f}/yr",
                     "action": r["action"],
                 })
-            report_md = CI.generate_intelligence_report(cost_df, full, health_df, maint_df, occ_df, sec_df, tariff=tariff)
+
+
+# ==================== TAB 5: INTELLIGENCE REPORT ====================
+with tab_report:
+    report_md = CI.generate_intelligence_report(cost_df, full, health_df, maint_df, occ_df, sec_df, tariff=tariff)
+    opps_rep = CI.savings_opportunities(full, health_df, occ_df, cost_df, tariff=tariff)
+
+    with st.container(border=True):
+        rh_col, rd1, rd2 = st.columns([3.2, 1.4, 1.4])
+        with rh_col:
+            st.markdown('<div class="card-title">Executive Facility Intelligence Report</div>', unsafe_allow_html=True)
+            st.caption("Cross-agent synthesis across Energy, Predictive Maintenance, Occupancy, Security, and Cost.")
+        with rd1:
             st.download_button(
-                "📄 Download Executive Intelligence Report (.md)",
+                "📄 Download Report (.md)",
                 data=report_md,
                 file_name="facilityops_executive_report.md",
                 mime="text/markdown",
                 use_container_width=True,
+                key="dl_report_md",
             )
+        with rd2:
+            st.download_button(
+                "📊 Download ROI Plan (.csv)",
+                data=opps_rep.to_csv(index=False),
+                file_name="facilityops_roi_opportunities.csv",
+                mime="text/csv",
+                use_container_width=True,
+                key="dl_report_csv",
+            )
+
+    with st.container(border=True):
+        st.markdown(report_md)
